@@ -16,44 +16,53 @@ In your Kaggle notebook, configure the following settings in the right-hand pane
 
 ## 2. One-Click Environment Setup
 
-In the first code cell of your Kaggle Notebook, run:
+In the first cells of your Kaggle Notebook, get the code and run the setup script:
+
+```bash
+!git clone --branch docs/m1-step0 https://github.com/dms0204/Bipedal-Locomotion.git
+%cd Bipedal-Locomotion
+```
 
 ```bash
 !bash setup_kaggle.sh
 ```
 
 ### What this script does:
-- Detects both Tesla T4 GPUs via `nvidia-smi`.
-- Configures memory management variables to prevent OOM errors:
-  ```bash
-  export XLA_PYTHON_CLIENT_PREALLOCATE=false
-  export XLA_PYTHON_CLIENT_MEM_FRACTION=0.85
-  export TF_FORCE_GPU_ALLOW_GROWTH=true
-  export CUDA_VISIBLE_DEVICES=0,1
-  ```
-- Installs JAX with CUDA 12 support (`jax[cuda12]`).
-- Installs `mujoco`, `mujoco-playground`, `brax`, `flax`, `optax`, `orbax-checkpoint`, and dependencies.
-- Runs a self-check verifying that JAX sees both GPU devices (`cuda(id=0)` and `cuda(id=1)`).
+- Lists the GPUs via `nvidia-smi`.
+- Installs the pinned versions in `requirements-lock.txt`, including JAX with CUDA 12, MuJoCo/MJX, MuJoCo Playground 0.2.0 and Brax.
+- Runs `scripts/check_env.py`: installed versions match the lock file, an MJX step works, the G1 task is registered, and JAX sees **two** GPUs.
+- Runs the unit tests.
+
+It stops with an error if any of these fail.
+
+### Memory settings for later cells
+
+Variables exported inside the setup script do not carry over to the notebook. Set them **before importing JAX**; commands started with `!` afterwards inherit them:
+
+```python
+import os
+os.environ["XLA_PYTHON_CLIENT_PREALLOCATE"] = "false"
+os.environ["XLA_PYTHON_CLIENT_MEM_FRACTION"] = "0.85"
+os.environ["TF_FORCE_GPU_ALLOW_GROWTH"] = "true"
+```
+
+If JAX was already imported in the notebook, restart the session after installing.
+
+### Changing versions
+
+Edit `requirements.in`, then regenerate the lock file with the command in its header. Keep `playground==0.2.0`: releases from 1.0.0 no longer provide the JAX G1 task this project builds on.
 
 ---
 
-## 3. Verify Dual-GPU Acceleration & Throughput
+## 3. Dual-GPU Throughput Benchmark (not available yet)
 
-In the next cell, run the benchmark script:
-
-```bash
-!python scripts/benchmark_gpu.py --batch-size 4096 --steps 500
-```
-
-This will measure:
-- Multi-device discovery (`2 devices: Tesla T4`).
-- Environment sharding across GPUs (e.g. 2,048 environments per GPU).
-- JIT compilation time.
-- Total stepping throughput (steps/second).
+`scripts/benchmark_gpu.py` does **not** run with the pinned JAX: it imports `PositionalSharding`, which that version no longer provides. It also timed a synthetic function, not the G1 simulation. A benchmark of the real environment replaces it in Step 4 of [M1_ROADMAP.md](M1_ROADMAP.md).
 
 ---
 
 ## 4. Run Training with Diverse Procedural Terrain
+
+> **Not implemented yet.** `train_kaggle.py` currently builds a terrain and prints input shapes; it does not train. See [M1_ROADMAP.md](M1_ROADMAP.md).
 
 You can train any of the 4 experimental models defined in `PLAN-1.md`:
 - **`M1`**: Standard PPO baseline (current observation only)

@@ -276,15 +276,23 @@ python scripts/view_terrain_mujoco.py --category rolling_hills --difficulty 1.0
 Follow `KAGGLE_GUIDE.md` to set up and train on Kaggle:
 
 1. **Notebook Settings:** Accelerator: `GPU T4 x2`, Internet: `ON`.
-2. **Setup Script:**
+2. **Setup Script** (installs the pinned versions, checks both GPUs and runs the tests):
    ```bash
    !bash setup_kaggle.sh
    ```
-3. **Verify Dual-GPU Sharding & Throughput:**
-   ```bash
-   !python scripts/benchmark_gpu.py --batch-size 4096 --steps 500
-   ```
-4. **Launch Training:**
+3. **Training (not implemented yet):** this command currently only builds a terrain and prints input shapes. See [M1_ROADMAP.md](M1_ROADMAP.md).
    ```bash
    !python scripts/train_kaggle.py --model M3 --terrain-config configs/terrain.yaml --num-envs 4096 --history-len 5
    ```
+
+### Local Setup (Windows or Linux, CPU)
+
+Python 3.12 or 3.13, from the repository root:
+
+```bash
+pip install -r requirements-lock.txt
+python scripts/check_env.py --require-gpus 0
+pytest
+```
+
+On Linux, the lock file also downloads the CUDA libraries.

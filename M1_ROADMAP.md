@@ -9,7 +9,7 @@
 | Step | Status |
 |---|---|
 | 0: Record decisions and protect work | Done. Kaggle limits rest on an unverified estimate (A5) |
-| 1: Pinned, runnable repository | In progress |
+| 1: Pinned, runnable repository | Repository work done and verified on CPU. **Pending:** setup and 2-GPU check on Kaggle |
 | 2–10 | Not started |
 
 ## Working rules
@@ -47,7 +47,7 @@
 | Item | Value |
 |---|---|
 | Robot | Unitree G1, **23 actuated joints** (legs, waist, arms), about 35 kg, 1.3 m |
-| Simulator | MuJoCo Playground / MJX (JAX) |
+| Simulator | MuJoCo Playground / MJX (JAX); versions pinned in A6 |
 | Physics / policy rate | 500 Hz (`dt` 0.002 s) / 50 Hz (`dt` 0.02 s) |
 | Observation `o_t` | **58** values: base linear velocity (3), base angular velocity (3), projected gravity (3), command `vx, vy, wz` (3), joint position offsets (23), joint velocities (23). No previous action (D1) |
 | Action `a_t` | 23 joint position offsets added to the default standing pose, tracked by PD control |
@@ -142,6 +142,36 @@ Strategy identified; **configuration is deferred to Step 5**.
 | Whether `/kaggle/working` survives an interrupted session. Do not rely on it | Pending |
 | GPU session limit and weekly quota | Working estimate: **about 12 h per session and 30 h per week** **[Unverified]**, from third-party pages. Accepted for planning; update if it proves wrong |
 
+## A6. Pinned environment (Step 1)
+
+Direct dependencies are in [requirements.in](requirements.in); exact versions are in [requirements-lock.txt](requirements-lock.txt).
+
+| Package | Version |
+|---|---|
+| Python | 3.12 or 3.13 |
+| MuJoCo Playground | 0.2.0 (tag `v0.2.0`, commit `124a73fa3303f75a62f8fe04d329b829ed0ebdfb`) |
+| JAX, jaxlib, CUDA 12 plugin | 0.9.2 |
+| MuJoCo, MuJoCo MJX | 3.6.0 |
+| Brax | 0.14.2 |
+| Flax, Optax | 0.12.6, 0.2.8 |
+| Orbax checkpoint | 0.11.32 (0.11.33 requires `uvloop`, which cannot install on Windows) |
+| Warp, NumPy, pytest | 1.12.0, 2.4.3, 9.0.2 |
+
+- **Do not upgrade Playground casually.** Release 1.0.0 and later depend on PyTorch and Warp, and the inspected 1.1.0 wheel has no JAX G1 joystick task. This is why `G1JoystickFlatTerrain` was absent from the main branch (U1). **[Upstream]**
+- Other packages are resolved as of 2026-03-23, to stay contemporary with Playground 0.2.0.
+- Kaggle's current image definition uses Python 3.13 ([Dockerfile](https://github.com/Kaggle/docker-python/blob/main/Dockerfile.tmpl)) **[Upstream]**; confirm in the notebook.
+
+| Check | Result (2026-11-29) |
+|---|---|
+| Fresh install from lock, Windows, Python 3.13, CPU | Pass: 86 packages, no conflicts |
+| Install from lock without the 15 CUDA packages, Linux (WSL), Python 3.12 and 3.13 | Pass |
+| Linux wheels exist for the full lock, Python 3.12 and 3.13 (dry run) | Pass |
+| Versions match lock, jitted MJX step, G1 task registered | Pass on Windows and Linux (CPU) |
+| 13 tests | Pass on Windows and Linux (CPU) |
+| Setup script order and failure handling, with stand-in commands | Pass |
+| Full install on Kaggle, CUDA libraries, 2 GPUs visible | **Pending** |
+| Brax PPO training with these versions | **Pending** (Step 5). Only the import was checked |
+
 ---
 
 # Part B: Repository review
@@ -160,7 +190,7 @@ The repository is a NumPy scaffold: terrain generator, curriculum manager, histo
 
 | # | Evidence | Finding |
 |---|---|---|
-| U1 | [Upstream] | `G1JoystickFlatTerrain` is registered under `rss2025/mujoco_playground/_src/locomotion/` on the main branch. The same G1 path without `rss2025/` returned 404. Confirm the installed package provides it |
+| U1 | [Run] | `G1JoystickFlatTerrain` is registered in the pinned Playground 0.2.0 (A6). On the main branch it is only under `rss2025/`. The 0.2.0 G1 model and flat scene files are identical to those compared in A4 |
 | U2 | [Upstream] | The task uses **29** actuators, not 23. It cannot be used unmodified |
 | U3 | [Upstream] | Its `state` is **103** values: local linear velocity 3, gyro 3, gravity 3, command 3, joint offsets 29, joint velocities 29, last action 29, gait phase 4. It does not match `o_t` |
 | U4 | [Upstream] | `ctrl_dt` 0.02 and `sim_dt` 0.002 match the README. `action_scale` is 0.5, targets are `default_pose + action * action_scale`, episode length is 1000 steps |
@@ -174,12 +204,12 @@ The upstream task is still the best starting point for reward, termination, rand
 |---|---|---|---|
 | 1 | [Code] | No physics environment, reward, termination, trainer or checkpointing | Steps 3–5 |
 | 2 | [Code] | **Resolved 2026-11-29.** README listed 55 of 58 values and `HistoryConfig` defaulted to 47. Both now give 58, matching the environment | Step 0 |
-| 3 | [Run] | `python scripts/train_kaggle.py` fails with `ModuleNotFoundError: No module named 'src'`. The README command has the same form | Step 1 |
+| 3 | [Run] | **Resolved in Step 1.** `python scripts/train_kaggle.py` failed with `ModuleNotFoundError: No module named 'src'` | Step 1 |
 | 4 | [Code] | `train_kaggle.py` never uses `--seed`, and prints that dual-device sharding is enabled without sharding | Step 5 |
-| 5 | [Code] | `setup_kaggle.sh` pins no versions and installs Playground from the repository head | Step 1 |
-| 6 | [Unverified] | Variables exported inside `!bash setup_kaggle.sh` are unlikely to reach later notebook cells. Set them in Python before importing JAX | Step 1 |
+| 5 | [Code] | **Resolved in Step 1.** `setup_kaggle.sh` pinned no versions and installed Playground from the repository head | Step 1 |
+| 6 | [Code] | **Addressed in Step 1.** Variables exported inside `!bash setup_kaggle.sh` do not reach later notebook cells; [KAGGLE_GUIDE.md](KAGGLE_GUIDE.md) now sets them in Python | Step 1 |
 | 7 | [Code] | `benchmark_gpu.py` times a synthetic `sin` function, not MJX or the G1 | Step 4 |
-| 8 | [Unverified] | `benchmark_gpu.py` imports `PositionalSharding`, which recent JAX releases may not provide. Test the import | Step 4 |
+| 8 | [Run] | `benchmark_gpu.py` fails on import: the pinned JAX has no `PositionalSharding` | Step 4 |
 | 9 | [Run] | Flat-ground commands are forward only (`vx` 0.2–1.0), contrary to "omnidirectional" and D4 | Step 3 |
 | 10 | [Code] | `sample_velocity_command()` returns one command, not one per environment | Step 3 |
 | 11 | [Code] | Environment, history buffer and curriculum use NumPy with in-place state, so they cannot run inside a jitted JAX rollout | Step 3 |
@@ -260,19 +290,21 @@ New file names follow PLAN-1. Playground and Brax API names are **[Unverified]**
 
 ## Step 1: Pinned, runnable repository
 
-- [ ] Make `src` importable (package metadata, or the path setup used by [view_terrain_mujoco.py](scripts/view_terrain_mujoco.py)).
-- [ ] Install JAX with CUDA, MuJoCo, MuJoCo Playground (release or commit), Brax, Flax, Optax, Orbax and pytest.
-- [ ] Confirm `nvidia-smi` and `jax.devices()` show the GPU(s).
-- [ ] Freeze versions in `requirements-lock.txt`; record the Playground commit; use it in `setup_kaggle.sh`.
-- [ ] Run `pytest`.
+- [x] Make `src` importable ([pyproject.toml](pyproject.toml) for pytest; path setup in scripts).
+- [x] Pin JAX with CUDA, MuJoCo, MuJoCo Playground, Brax, Flax, Optax, Orbax and pytest; record the Playground commit (A6).
+- [x] Freeze versions in `requirements-lock.txt` and use it in `setup_kaggle.sh`.
+- [x] Add [scripts/check_env.py](scripts/check_env.py) to verify versions, MJX, the G1 task and GPUs.
+- [x] Install from the lock file in a fresh environment and run `pytest` (CPU, Windows and Linux).
+- [ ] Run `bash setup_kaggle.sh` on Kaggle with 2 × T4, including the CUDA libraries. **Pending**
+- [ ] Confirm `nvidia-smi` and `jax.devices()` show both GPUs. **Pending**
 
-**Done when:** a fresh session installs from the lock file, sees the GPU and passes the tests.
+**Done when:** a fresh session installs from the lock file, sees the GPUs and passes the tests.
 
 ## Step 2: Inspect upstream, then build the 23-joint model
 
 Create `scripts/inspect_g1.py`.
 
-- [ ] Load `G1JoystickFlatTerrain`; print action and observation sizes, timing, episode length (checks U1–U4).
+- [ ] Load `G1JoystickFlatTerrain` from the installed Playground 0.2.0; print action and observation sizes, timing, episode length (checks U1–U4). The first load downloads robot assets, so check free disk space.
 - [ ] Record observation order and noise, command ranges, reward terms and scales, termination, randomization, pushes and PPO defaults.
 - [ ] Reset and step it about 500 times under `jax.jit`; check for NaN/Inf; save a video.
 - [x] Get approval for the actions on issues R1–R4 (A4).
