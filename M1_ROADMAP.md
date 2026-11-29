@@ -8,15 +8,17 @@
 
 | Step | Status |
 |---|---|
-| 0: Record decisions and protect work | Done except two pending items: D5, and the Kaggle session limit and quota |
-| 1–10 | Not started |
+| 0: Record decisions and protect work | Done. Kaggle limits rest on an unverified estimate (A5) |
+| 1: Pinned, runnable repository | In progress |
+| 2–10 | Not started |
 
 ## Working rules
 
 - Work on one assigned step at a time and wait for approval before the next.
 - Propose a solution and get approval before changing the plan. **Do not change the 23-joint count without approval.**
 - Never overwrite existing work without approval.
-- After each completed and verified task: review the diff, run relevant tests, commit and push, and report the hash and push status.
+- After each completed and verified task: review the diff, run relevant tests and commit. Push after each major step, and report hashes and push status.
+- Work on branch `docs/m1-step0`. Do not merge into `main` until approved.
 - Commit format: `type(scope): short summary`, then bullet points for major changes. Add `Co-Authored-By` only when an AI co-authored the change. Do not commit incomplete, unverified or unrelated changes.
 
 ## Sources of truth
@@ -65,7 +67,7 @@ These must be written down before full training.
 |---|---|---|
 | Reward terms and scales | Not defined anywhere | `configs/environment.yaml` |
 | Termination (fall, time limit, leaving the arena) | Not defined | `configs/environment.yaml` |
-| Command ranges, sampling mix and frame | Command types decided (D4). Ranges exist only in code: `vx` 0.2–1.0, `vy` ±0.3, `wz` ±0.5. Body-frame commands are recommended but not yet confirmed | `configs/environment.yaml` |
+| Command ranges, sampling mix and frame | Command types decided (D4); **body frame** confirmed. The code ranges (`vx` 0.2–1.0, `vy` ±0.3, `wz` ±0.5) are rejected because they exclude zero and backward motion. Propose new ranges in Step 3 | `configs/environment.yaml` |
 | Default pose, action scale, PD gains, joint limits | Not defined | `configs/environment.yaml` |
 | Observation noise, domain randomization, actor vs critic inputs | Not defined | `configs/environment.yaml` |
 | MLP size and PPO hyperparameters | Not defined | `configs/ppo_baseline.yaml` |
@@ -78,10 +80,10 @@ These must be written down before full training.
 | **D1** | Observation | Confirmed | 58 values; the extra 3 are base linear velocity. No previous action |
 | **D2** | Robot model | Confirmed | Reduce the upstream 29-joint model to 23 joints (mapping in A4). The joint count does not change without approval |
 | **D3** | Compute | Confirmed | 2 × NVIDIA T4 on Kaggle for all training. GPU setup and training configuration are deferred to Steps 1, 4 and 5 |
-| **D4** | Flat-ground commands | Confirmed | Standing, backward, lateral and turning, in addition to forward |
-| **D5** | Success criteria | **Pending** | Not decided. Needed before Step 6 and before any curriculum run |
+| **D4** | Flat-ground commands | Confirmed | Standing, backward, lateral and turning, in addition to forward. Commands are expressed in the robot body frame |
+| **D5** | Success criteria | Confirmed | Success is no fall plus tracking within threshold. The 6 m minimum distance applies only where the command allows it |
 
-**D5 open question.** `min_avg_distance` is 6.0 m, which a standing command, or a speed below 0.3 m/s over 20 s, cannot reach. D4 now includes standing commands. Recommendation: define success as no fall plus tracking error, and apply a distance rule only where the command allows it.
+**D5 detail.** `min_avg_distance` is 6.0 m, which a standing command, or a speed below 0.3 m/s over 20 s, cannot reach. The numeric tracking thresholds, and how distance is measured while turning, are fixed in Step 6.
 
 **Consequences of D1 to handle in Step 3:**
 
@@ -115,9 +117,9 @@ Every joint name above ends in `_joint` in the XML files.
 | Actuator type | Upstream uses position actuators; Unitree uses torque motors. Keep upstream's, which match the README's PD target design |
 | Behaviour in simulation | **Pending** (Step 2) |
 
-Issues to resolve in Step 2. The proposals need approval:
+Issues to handle in Step 2. All four proposals are **approved** (2026-11-29):
 
-| ID | Issue | Proposal |
+| ID | Issue | Approved action |
 |---|---|---|
 | R1 | `right_hip_roll_joint` range is −0.5236 to 2.9671 upstream, the same as the left leg. Unitree's 23- and 29-joint files and MuJoCo Menagerie give −2.9671 to 0.5236 | Override the right joint with the mirrored range, and its control range with it |
 | R2 | The upstream `knees_bent` pose sets waist pitch to 0.073 rad, a joint that will be fixed | Fix all six joints at 0, as the 23-joint hardware has no such joints, then check the standing pose |
@@ -138,7 +140,7 @@ Strategy identified; **configuration is deferred to Step 5**.
 | Upload, download and restore work from a notebook with Internet on | Pending |
 | Dataset and `/kaggle/working` size limits | Pending |
 | Whether `/kaggle/working` survives an interrupted session. Do not rely on it | Pending |
-| GPU session limit and weekly quota. Third-party pages suggest about 12 h and 30 h **[Unverified]**; the official pages could not be read | Pending: check in the Kaggle account |
+| GPU session limit and weekly quota | Working estimate: **about 12 h per session and 30 h per week** **[Unverified]**, from third-party pages. Accepted for planning; update if it proves wrong |
 
 ---
 
@@ -246,12 +248,12 @@ New file names follow PLAN-1. Playground and Brax API names are **[Unverified]**
 ## Step 0: Record decisions and protect work
 
 - [x] Record D1–D4; update README and PLAN-1.
-- [ ] Resolve D5 (success criteria). **Pending**
+- [x] Resolve D5 (success criteria).
 - [x] Make the code default observation size agree with D1.
 - [x] Document the 29-to-23 joint mapping and compare actuators statically (A4).
 - [x] Commit the roadmap baseline on branch `docs/m1-step0`.
 - [x] Identify checkpoint storage (A5); configuration deferred to Step 5.
-- [ ] Check the Kaggle session time limit and weekly GPU quota. **Pending**
+- [x] Record the Kaggle limits as an unverified working estimate (A5).
 - [x] Record the platform split: train on Kaggle (Linux, GPU); edit and run light tests on Windows.
 
 **Done when:** decisions, compute and storage are written down.
@@ -273,7 +275,7 @@ Create `scripts/inspect_g1.py`.
 - [ ] Load `G1JoystickFlatTerrain`; print action and observation sizes, timing, episode length (checks U1–U4).
 - [ ] Record observation order and noise, command ranges, reward terms and scales, termination, randomization, pushes and PPO defaults.
 - [ ] Reset and step it about 500 times under `jax.jit`; check for NaN/Inf; save a video.
-- [ ] Get approval for the proposals on issues R1–R4 (A4).
+- [x] Get approval for the actions on issues R1–R4 (A4).
 - [ ] Build the 23-joint model (D2, mapping in A4). Adjust default pose, gains, joint limits and every 29-length array.
 - [ ] Verify joint order, 23 actuators, total mass, and that the default pose stands under PD control.
 
@@ -331,7 +333,8 @@ Proposed thresholds; adjust now, then freeze. Only the 90% success level comes f
 | Fall | Fall termination before the time limit |
 | Linear tracking error | RMSE of commanded vs actual planar velocity after a 2 s warm-up |
 | Yaw tracking error | RMSE of commanded vs actual yaw rate, same window |
-| Success | No fall, linear error < 0.25 m/s, yaw error < 0.25 rad/s |
+| Success (D5) | No fall, linear error < 0.25 m/s, yaw error < 0.25 rad/s |
+| Distance (D5) | At least 6.0 m, only for commands that can cover it within the episode |
 | Baseline accepted | Success rate ≥ 90% over fixed commands and evaluation seeds |
 | Action selection | Deterministic |
 
