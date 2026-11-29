@@ -25,6 +25,9 @@ except ImportError:
     jnp = None
 import numpy as np
 
+ROOT_DIR = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT_DIR))
+
 from src.envs.terrain import TerrainGenerator
 from src.envs.terrain_utils import export_heightfield_to_mujoco_asset
 from src.envs.g1_terrain_env import UnifiedG1TerrainEnv, G1EnvConfig
