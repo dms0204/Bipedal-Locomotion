@@ -6,6 +6,8 @@
 > **Compute:** 1 × NVIDIA A10G (24 GB) on AWS EC2  
 > **Document purpose:** Ordered, verifiable technical implementation plan; no calendar dates or staffing assignments.
 
+> **Decision update (2026-11-29): compute.** Training uses **2 × NVIDIA T4 GPUs on Kaggle**. This supersedes every AWS EC2 / A10G reference in this document, and the "distributed multi-GPU training" exclusion in Section 2 no longer covers training across these two GPUs. The original text is kept as a record. See [M1_ROADMAP.md](M1_ROADMAP.md), decision D3.
+
 ## 1. Objective
 
 Build a reproducible reinforcement-learning experiment that trains a Unitree G1 humanoid to walk, then measures whether observation–action history improves robustness, recovery, and generalization when physical dynamics change.

@@ -1,8 +1,23 @@
 # M1 Roadmap: Setup, Gaps and Action Plan
 
-**Review date:** 2026-11-29
+**Review date:** 2026-11-29 · **Last updated:** 2026-11-29
 
 **Goal:** finish **M1**, the standard PPO MLP policy on the current observation `o_t` (no temporal context), walking stably on **Level 0 flat ground** in this project's G1 environment, with a checkpoint, logs, metrics and video.
+
+## Status
+
+| Step | Status |
+|---|---|
+| 0: Record decisions and protect work | Done except two pending items: D5, and the Kaggle session limit and quota |
+| 1–10 | Not started |
+
+## Working rules
+
+- Work on one assigned step at a time and wait for approval before the next.
+- Propose a solution and get approval before changing the plan. **Do not change the 23-joint count without approval.**
+- Never overwrite existing work without approval.
+- After each completed and verified task: review the diff, run relevant tests, commit and push, and report the hash and push status.
+- Commit format: `type(scope): short summary`, then bullet points for major changes. Add `Co-Authored-By` only when an AI co-authored the change. Do not commit incomplete, unverified or unrelated changes.
 
 ## Sources of truth
 
@@ -32,10 +47,11 @@
 | Robot | Unitree G1, **23 actuated joints** (legs, waist, arms), about 35 kg, 1.3 m |
 | Simulator | MuJoCo Playground / MJX (JAX) |
 | Physics / policy rate | 500 Hz (`dt` 0.002 s) / 50 Hz (`dt` 0.02 s) |
-| Observation `o_t` | Stated as **58** values: base angular velocity (3), projected gravity (3), command `vx, vy, wz` (3), joint position offsets (23), joint velocities (23). **The listed parts total 55**; see D1 |
+| Observation `o_t` | **58** values: base linear velocity (3), base angular velocity (3), projected gravity (3), command `vx, vy, wz` (3), joint position offsets (23), joint velocities (23). No previous action (D1) |
 | Action `a_t` | 23 joint position offsets added to the default standing pose, tracked by PD control |
 | Policy | M1: current `o_t`, standard MLP, PPO |
-| Compute | Dual T4 on Kaggle / AWS A10G; see D3 |
+| Compute | 2 × NVIDIA T4 on Kaggle (D3) |
+| Flat-ground commands | Standing, forward, backward, lateral and turning (D4) |
 | Parallel environments | 4096 in the README examples; confirm by benchmark |
 | Arena | One terrain category per arena, 80 m × 80 m, 8 cm cells, seed 42 |
 | M1 terrain | Level 0 `flat`, height 0.0 m |
@@ -49,23 +65,80 @@ These must be written down before full training.
 |---|---|---|
 | Reward terms and scales | Not defined anywhere | `configs/environment.yaml` |
 | Termination (fall, time limit, leaving the arena) | Not defined | `configs/environment.yaml` |
-| Command ranges | Code only: `vx` 0.2–1.0, `vy` ±0.3, `wz` ±0.5 | `configs/environment.yaml` |
+| Command ranges, sampling mix and frame | Command types decided (D4). Ranges exist only in code: `vx` 0.2–1.0, `vy` ±0.3, `wz` ±0.5. Body-frame commands are recommended but not yet confirmed | `configs/environment.yaml` |
 | Default pose, action scale, PD gains, joint limits | Not defined | `configs/environment.yaml` |
 | Observation noise, domain randomization, actor vs critic inputs | Not defined | `configs/environment.yaml` |
 | MLP size and PPO hyperparameters | Not defined | `configs/ppo_baseline.yaml` |
 | Evaluation metrics and thresholds | Not defined | `configs/evaluation.yaml` |
 
-## A3. Decisions needed before building the environment
+## A3. Decisions
 
-| ID | Question | Options | Recommendation |
+| ID | Topic | Status (2026-11-29) | Decision |
 |---|---|---|---|
-| **D1** | What makes up `o_t`? | (a) the 55 listed values, and correct "58"; (b) 58 by adding base linear velocity (3); (c) 78 by adding the previous action (23) | **(c)**. A feed-forward policy usually benefits from the previous action, and M3 already receives past actions. Choose (b) if 58 must stay, noting that base velocity is hard to measure on hardware and may reduce what history can add. If the reward uses a gait phase, add its inputs and update the size |
-| **D2** | Where does the 23-joint model come from? | (a) reduce the Playground 29-joint MJX model; (b) adapt a Unitree 23-joint file | **(a)**. Fix waist roll, waist pitch, and wrist pitch and yaw on both arms (6 joints). This gives 12 leg, 1 waist and 10 arm joints, the layout Unitree lists for its 23-joint G1 **[Upstream]**. Check mass and collision geometry afterwards |
-| **D3** | Which compute? | Kaggle dual T4 (2 × 16 GB) or AWS A10G (24 GB). PLAN-1 names only the A10G and excludes multi-GPU training | Pick one for all compared models and update PLAN-1 |
-| **D4** | Which commands on flat ground? | README says omnidirectional; code samples forward only (`vx` ≥ 0.2) | Include standing, backward, lateral and turning. Express commands in the robot body frame |
-| **D5** | What counts as a successful episode? | `min_avg_distance` is 6.0 m, which a standing command, or a speed below 0.3 m/s over 20 s, cannot reach | Use no fall plus tracking error; apply a distance rule only where the command allows it |
+| **D1** | Observation | Confirmed | 58 values; the extra 3 are base linear velocity. No previous action |
+| **D2** | Robot model | Confirmed | Reduce the upstream 29-joint model to 23 joints (mapping in A4). The joint count does not change without approval |
+| **D3** | Compute | Confirmed | 2 × NVIDIA T4 on Kaggle for all training. GPU setup and training configuration are deferred to Steps 1, 4 and 5 |
+| **D4** | Flat-ground commands | Confirmed | Standing, backward, lateral and turning, in addition to forward |
+| **D5** | Success criteria | **Pending** | Not decided. Needed before Step 6 and before any curriculum run |
 
-After deciding, update README, `G1EnvConfig`, `HistoryConfig` and the tests so they agree.
+**D5 open question.** `min_avg_distance` is 6.0 m, which a standing command, or a speed below 0.3 m/s over 20 s, cannot reach. D4 now includes standing commands. Recommendation: define success as no fall plus tracking error, and apply a distance rule only where the command allows it.
+
+**Consequences of D1 to handle in Step 3:**
+
+- Base linear velocity is hard to measure on real hardware, and giving it to M1 may reduce what history can add in M3 and M4.
+- Upstream `state` includes the previous action and a gait phase **[Upstream]**; `o_t` includes neither. Reward terms that depend on the gait phase would score timing the actor cannot observe, so remove or replace them. Action-rate penalties use the previous action; decide whether the critic receives it.
+- The proposed order of `o_t` is the order in A1, which follows upstream. Linear velocity is in the local (body) frame upstream.
+
+## A4. Joint mapping, 29 to 23 (D2)
+
+Static comparison of three public XML files: Playground `g1_mjx_feetonly.xml` (main at `e8fd2fb`), and Unitree `g1_23dof_rev_1_0.xml` and `g1_29dof_rev_1_0.xml` (master at `ed38038`). **[Upstream]** Nothing was simulated.
+
+| 23-joint index | 29-joint index | Joints (in order) | Force limit (N·m) | Upstream `kp` |
+|---|---|---|---|---|
+| 0–5 | 0–5 | `left_` hip_pitch, hip_roll, hip_yaw, knee, ankle_pitch, ankle_roll | 88, 139, 88, 139, 50, 50 | 75, 75, 75, 75, 20, 2 |
+| 6–11 | 6–11 | `right_` the same six | same | same |
+| 12 | 12 | waist_yaw | 88 | 75 |
+| fixed | 13, 14 | waist_roll, waist_pitch | 50 | 75 |
+| 13–17 | 15–19 | `left_` shoulder_pitch, shoulder_roll, shoulder_yaw, elbow, wrist_roll | 25 each | 75, 75, 75, 75, 2 |
+| fixed | 20, 21 | `left_` wrist_pitch, wrist_yaw | 5 | 2 |
+| 18–22 | 22–26 | `right_` shoulder_pitch, shoulder_roll, shoulder_yaw, elbow, wrist_roll | 25 each | 75, 75, 75, 75, 2 |
+| fixed | 27, 28 | `right_` wrist_pitch, wrist_yaw | 5 | 2 |
+
+Every joint name above ends in `_joint` in the XML files.
+
+| Actuator compatibility check | Result |
+|---|---|
+| The 23 kept joints exist in Unitree's 23-joint model, in the same order | Pass |
+| Upstream actuator order matches joint order | Pass |
+| Force limits of the 23 kept joints match | Pass |
+| Position limits of the 23 kept joints match | **22 of 23; see issue R1** |
+| Actuator type | Upstream uses position actuators; Unitree uses torque motors. Keep upstream's, which match the README's PD target design |
+| Behaviour in simulation | **Pending** (Step 2) |
+
+Issues to resolve in Step 2. The proposals need approval:
+
+| ID | Issue | Proposal |
+|---|---|---|
+| R1 | `right_hip_roll_joint` range is −0.5236 to 2.9671 upstream, the same as the left leg. Unitree's 23- and 29-joint files and MuJoCo Menagerie give −2.9671 to 0.5236 | Override the right joint with the mirrored range, and its control range with it |
+| R2 | The upstream `knees_bent` pose sets waist pitch to 0.073 rad, a joint that will be fixed | Fix all six joints at 0, as the 23-joint hardware has no such joints, then check the standing pose |
+| R3 | Summed link mass is 33.34 kg upstream and 32.11 kg in Unitree's 23-joint model (README: about 35 kg). Fixing the wrists keeps 0.82 kg of wrist and hand per arm, against Unitree's 0.36 kg hand | Keep upstream masses for M1 and document the difference |
+| R4 | The `home` and `knees_bent` keyframes and upstream per-joint arrays have 29 entries | Drop the six fixed entries |
+
+## A5. Checkpoint storage on Kaggle
+
+Strategy identified; **configuration is deferred to Step 5**.
+
+1. Write checkpoints during training to `/kaggle/working/checkpoints/`.
+2. Upload them periodically to a **private Kaggle Dataset** with `kagglehub.dataset_upload(handle, local_dir)`, which creates a new version if the dataset exists and is authenticated by default in Kaggle notebooks ([kagglehub README](https://github.com/Kaggle/kagglehub/blob/main/README.md)) **[Upstream]**.
+3. Resume by loading the latest dataset version into a new session.
+
+| To verify before relying on it | Status |
+|---|---|
+| Uploaded dataset is private (the CLI's `create` is private by default; the `kagglehub` README does not say) | Pending |
+| Upload, download and restore work from a notebook with Internet on | Pending |
+| Dataset and `/kaggle/working` size limits | Pending |
+| Whether `/kaggle/working` survives an interrupted session. Do not rely on it | Pending |
+| GPU session limit and weekly quota. Third-party pages suggest about 12 h and 30 h **[Unverified]**; the official pages could not be read | Pending: check in the Kaggle account |
 
 ---
 
@@ -98,14 +171,14 @@ The upstream task is still the best starting point for reward, termination, rand
 | # | Evidence | Finding | Fixed in |
 |---|---|---|---|
 | 1 | [Code] | No physics environment, reward, termination, trainer or checkpointing | Steps 3–5 |
-| 2 | [Code] | README observation size (58) does not match its components (55). The environment hardcodes 58; `HistoryConfig` defaults to 47 | D1 |
+| 2 | [Code] | **Resolved 2026-11-29.** README listed 55 of 58 values and `HistoryConfig` defaulted to 47. Both now give 58, matching the environment | Step 0 |
 | 3 | [Run] | `python scripts/train_kaggle.py` fails with `ModuleNotFoundError: No module named 'src'`. The README command has the same form | Step 1 |
 | 4 | [Code] | `train_kaggle.py` never uses `--seed`, and prints that dual-device sharding is enabled without sharding | Step 5 |
 | 5 | [Code] | `setup_kaggle.sh` pins no versions and installs Playground from the repository head | Step 1 |
 | 6 | [Unverified] | Variables exported inside `!bash setup_kaggle.sh` are unlikely to reach later notebook cells. Set them in Python before importing JAX | Step 1 |
 | 7 | [Code] | `benchmark_gpu.py` times a synthetic `sin` function, not MJX or the G1 | Step 4 |
 | 8 | [Unverified] | `benchmark_gpu.py` imports `PositionalSharding`, which recent JAX releases may not provide. Test the import | Step 4 |
-| 9 | [Run] | Flat-ground commands are forward only (`vx` 0.2–1.0), contrary to "omnidirectional" | Step 3 |
+| 9 | [Run] | Flat-ground commands are forward only (`vx` 0.2–1.0), contrary to "omnidirectional" and D4 | Step 3 |
 | 10 | [Code] | `sample_velocity_command()` returns one command, not one per environment | Step 3 |
 | 11 | [Code] | Environment, history buffer and curriculum use NumPy with in-place state, so they cannot run inside a jitted JAX rollout | Step 3 |
 | 12 | [Run] | An explicit `difficulty=0.5` is replaced by the curriculum value, 0.0 at startup ([g1_terrain_env.py:62](src/envs/g1_terrain_env.py#L62)) | Step 3 |
@@ -172,10 +245,14 @@ New file names follow PLAN-1. Playground and Brax API names are **[Unverified]**
 
 ## Step 0: Record decisions and protect work
 
-- [ ] Resolve D1–D5; update README and PLAN-1.
-- [ ] Choose persistent checkpoint storage (S3/EBS, or Kaggle outputs/datasets).
-- [ ] On Kaggle, check the session time limit and weekly GPU quota.
-- [ ] Train on Linux with a GPU; use Windows for editing and light tests.
+- [x] Record D1–D4; update README and PLAN-1.
+- [ ] Resolve D5 (success criteria). **Pending**
+- [x] Make the code default observation size agree with D1.
+- [x] Document the 29-to-23 joint mapping and compare actuators statically (A4).
+- [x] Commit the roadmap baseline on branch `docs/m1-step0`.
+- [x] Identify checkpoint storage (A5); configuration deferred to Step 5.
+- [ ] Check the Kaggle session time limit and weekly GPU quota. **Pending**
+- [x] Record the platform split: train on Kaggle (Linux, GPU); edit and run light tests on Windows.
 
 **Done when:** decisions, compute and storage are written down.
 
@@ -196,7 +273,8 @@ Create `scripts/inspect_g1.py`.
 - [ ] Load `G1JoystickFlatTerrain`; print action and observation sizes, timing, episode length (checks U1–U4).
 - [ ] Record observation order and noise, command ranges, reward terms and scales, termination, randomization, pushes and PPO defaults.
 - [ ] Reset and step it about 500 times under `jax.jit`; check for NaN/Inf; save a video.
-- [ ] Build the 23-joint model (D2). Adjust default pose, gains, joint limits and every 29-length array.
+- [ ] Get approval for the proposals on issues R1–R4 (A4).
+- [ ] Build the 23-joint model (D2, mapping in A4). Adjust default pose, gains, joint limits and every 29-length array.
 - [ ] Verify joint order, 23 actuators, total mass, and that the default pose stands under PD control.
 
 **Done when:** the upstream task is documented and the 23-joint model simulates stably.
@@ -204,7 +282,8 @@ Create `scripts/inspect_g1.py`.
 ## Step 3: Build the project environment for Level 0
 
 - [ ] Implement a JAX/MJX environment with real physics, following the Playground environment interface so its PPO wrappers work.
-- [ ] Match A1 and the decided `o_t`; keep true friction and mass out of the actor input.
+- [ ] Match A1 and the 58-value `o_t`; keep true friction and mass out of the actor input.
+- [ ] Handle the reward consequences of D1 (A3).
 - [ ] Define reward, termination (including leaving the 80 m arena), reset and per-environment commands (D4).
 - [ ] Use a plane floor for Level 0, or a heightfield only after findings 23–26 and 34 are resolved.
 - [ ] Keep `model_id="M1"` as the model selector; M1 receives `o_t` only.

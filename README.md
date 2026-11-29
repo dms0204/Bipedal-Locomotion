@@ -1,7 +1,7 @@
 # Adaptive Humanoid Locomotion with Temporal Context and Procedural Terrain Curriculum
 
 > **Robot:** Unitree G1 (23-DOF Humanoid) · **Simulation:** MuJoCo Playground / MJX (JAX)  
-> **RL Algorithm:** PPO with Causal Temporal Context · **Compute:** Dual NVIDIA Tesla T4 (Kaggle) / AWS A10G
+> **RL Algorithm:** PPO with Causal Temporal Context · **Compute:** 2 × NVIDIA Tesla T4 (Kaggle)
 
 ---
 
@@ -12,6 +12,7 @@ This project trains a **Unitree G1 humanoid robot** to achieve stable, adaptive 
 ### Robot & Actuation Specification
 - **Robot:** Unitree G1 humanoid robot ($\approx 35\text{ kg}$, $1.3\text{ m}$ height).
 - **Degrees of Freedom:** 23 actuated revolute joints across legs, waist, and arms.
+- **Model Source (planned):** The upstream MuJoCo Playground 29-joint G1 model, reduced to 23 joints by fixing waist roll, waist pitch, and both wrists' pitch and yaw. See the joint mapping in [M1_ROADMAP.md](M1_ROADMAP.md).
 - **Simulation Frequency:** $500\text{ Hz}$ physics simulation timestep ($dt = 0.002\text{ s}$).
 - **Policy Control Rate:** $50\text{ Hz}$ policy execution rate ($\Delta t = 0.02\text{ s}$).
 
@@ -19,6 +20,7 @@ This project trains a **Unitree G1 humanoid robot** to achieve stable, adaptive 
 In real-world deployment, physical parameters such as ground friction $\mu$, contact geometry, and mass distribution are **latent** (not directly observable). We formulate humanoid locomotion as a Partially Observable Markov Decision Process (POMDP):
 
 - **Proprioceptive Observation Vector ($o_t \in \mathbb{R}^{58}$):**
+  - Base linear velocity ($v_x, v_y, v_z \in \mathbb{R}^3$)
   - Base angular velocity ($\omega_x, \omega_y, \omega_z \in \mathbb{R}^3$)
   - Projected gravity vector ($g \in \mathbb{R}^3$)
   - Target velocity commands ($v_x^{\text{cmd}}, v_y^{\text{cmd}}, \omega_z^{\text{cmd}} \in \mathbb{R}^3$)
@@ -26,6 +28,7 @@ In real-world deployment, physical parameters such as ground friction $\mu$, con
   - Joint velocities ($\dot{q}_t \in \mathbb{R}^{23}$)
 - **Action Space ($a_t \in \mathbb{R}^{23}$):**
   - Continuous PD target joint position offsets added to default nominal standing pose.
+- **Flat-Ground Commands (planned):** standing, forward, backward, lateral walking, and turning. The current code samples forward commands only.
 
 ### Evaluated Model Architectures (M1–M4)
 | Model ID | Policy Input | Architecture | Scientific Role |
