@@ -1,0 +1,30 @@
+# Direct dependencies. Edit this file, then regenerate requirements-lock.txt:
+#
+#   uv pip compile requirements.in -o requirements-lock.txt --universal --python-version 3.12 --exclude-newer 2026-03-23
+#
+# Playground 0.2.0 is the last release used by this project that provides the
+# JAX/MJX G1 joystick task and the Brax PPO pipeline. Releases from 1.0.0 are a
+# different PyTorch/Warp package without that task. Do not upgrade it casually.
+# The --exclude-newer date keeps all other packages contemporary with it.
+
+# Simulation and RL
+playground==0.2.0   # git tag v0.2.0, commit 124a73fa3303f75a62f8fe04d329b829ed0ebdfb
+brax==0.14.2
+jax
+jax[cuda12] ; sys_platform == "linux"
+mujoco
+mujoco-mjx
+flax
+optax
+orbax-checkpoint==0.11.32   # 0.11.33 requires uvloop, which cannot install on Windows
+
+# Project utilities
+numpy
+pyyaml
+scipy
+matplotlib
+imageio
+imageio-ffmpeg
+
+# Testing
+pytest
