@@ -2,9 +2,13 @@
 # ==============================================================================
 # Setup script for Kaggle Notebooks with Dual NVIDIA Tesla T4 GPUs
 # Project: Temporal Context for Adaptive Humanoid Locomotion (Unitree G1)
+#
+# Installs the pinned versions in requirements-lock.txt and verifies them.
+# Usage (from any directory): bash setup_kaggle.sh
 # ==============================================================================
 
 set -euo pipefail
+cd "$(dirname "${BASH_SOURCE[0]}")"
 
 echo "=================================================================="
 echo " Starting Kaggle Dual-T4 Setup for Unitree G1 Locomotion & MJX"
@@ -21,82 +25,27 @@ fi
 echo "[+] Detecting GPUs via nvidia-smi:"
 nvidia-smi --query-gpu=index,name,memory.total,driver_version --format=csv,noheader
 
-NUM_GPUS=$(nvidia-smi --query-gpu=name --format=csv,noheader | wc -l)
-echo "[+] Detected $NUM_GPUS GPU(s)"
-if [ "$NUM_GPUS" -lt 2 ]; then
-    echo "[!] WARNING: Found $NUM_GPUS GPU(s). Dual T4 is recommended for full multi-device throughput."
-fi
-
-# 2. Configure Memory & JAX Environment Variables for Dual T4 (16GB each)
-echo "[+] Configuring JAX / XLA memory flags..."
-cat << 'EOF' > /tmp/env_jax.sh
-export CUDA_VISIBLE_DEVICES=0,1
+# 2. JAX / XLA settings for the checks below.
+# These apply only to processes started by this script. They do NOT carry over to
+# later notebook cells: set them there with os.environ (see KAGGLE_GUIDE.md).
 export XLA_PYTHON_CLIENT_PREALLOCATE=false
 export XLA_PYTHON_CLIENT_MEM_FRACTION=0.85
 export TF_FORCE_GPU_ALLOW_GROWTH=true
 export JAX_PLATFORMS=cuda,cpu
-EOF
 
-# Source in current shell and append to bashrc for interactive sessions
-# shellcheck disable=SC1091
-source /tmp/env_jax.sh
-if ! grep -q "XLA_PYTHON_CLIENT_PREALLOCATE" ~/.bashrc 2>/dev/null; then
-    cat /tmp/env_jax.sh >> ~/.bashrc
-fi
+# 3. Install the pinned environment
+echo "[+] Python: $(python --version)"
+echo "[+] Installing pinned packages from requirements-lock.txt..."
+# A CUDA 13 JAX plugin left in the base image would not match the pinned JAX.
+python -m pip uninstall --yes --quiet jax-cuda13-plugin jax-cuda13-pjrt
+python -m pip install --quiet -r requirements-lock.txt
 
-# 3. Detect CUDA version
-CUDA_VERSION=$(nvcc --version 2>/dev/null | grep -oP 'release \K[0-9]+' || echo "12")
-echo "[+] Detected CUDA base version: $CUDA_VERSION"
+# 4. Verify versions, MJX, the G1 task registry and both GPUs
+echo "[+] Verifying the environment..."
+python scripts/check_env.py --require-gpus 2
 
-# 4. Install / Upgrade JAX with CUDA 12 support
-echo "[+] Installing JAX and JAXlib with CUDA 12 acceleration..."
-pip install --upgrade "pip" "setuptools" "wheel"
-pip install --upgrade "jax[cuda12]" -f https://storage.googleapis.com/jax-releases/jax_cuda_releases.html
-
-# 5. Install Core RL & Simulation Dependencies
-echo "[+] Installing MuJoCo, Brax, Flax, Optax, and simulation dependencies..."
-pip install --upgrade \
-    "mujoco>=3.1.0" \
-    "flax" \
-    "optax" \
-    "brax" \
-    "orbax-checkpoint" \
-    "gymnasium" \
-    "pyyaml" \
-    "scipy" \
-    "matplotlib" \
-    "imageio" \
-    "imageio-ffmpeg" \
-    "pytest"
-
-# 6. Install MuJoCo Playground (from source if not already installed)
-echo "[+] Checking MuJoCo Playground installation..."
-python3 -c "import mujoco_playground" 2>/dev/null || {
-    echo "[+] Installing mujoco_playground from DeepMind GitHub..."
-    pip install git+https://github.com/google-deepmind/mujoco_playground.git
-}
-
-# 7. Verify Dual-GPU JAX Acceleration and Devices
-echo "[+] Verifying JAX dual-GPU setup..."
-python3 - << 'EOF'
-import os
-import jax
-
-devices = jax.devices()
-print("\n" + "="*50)
-print(f"[✓] JAX Version: {jax.__version__}")
-print(f"[✓] Default Backend: {jax.default_backend()}")
-print(f"[✓] Available JAX Devices ({len(devices)}):")
-for i, d in enumerate(devices):
-    print(f"    Device {i}: {d.device_kind} (platform: {d.platform}, id: {d.id})")
-print("="*50 + "\n")
-
-if len(devices) >= 2 and devices[0].platform == 'gpu':
-    print("[✓] Dual GPU JAX acceleration is READY!")
-elif len(devices) == 1 and devices[0].platform == 'gpu':
-    print("[!] Single GPU detected. Running in single-device mode.")
-else:
-    print("[-] GPU not detected by JAX. Please inspect CUDA configuration.")
-EOF
+# 5. Run the unit tests
+echo "[+] Running tests..."
+PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 python -m pytest -q
 
 echo "[+] Kaggle environment setup completed successfully!"
