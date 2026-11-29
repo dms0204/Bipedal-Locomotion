@@ -9,8 +9,8 @@
 | Step | Status |
 |---|---|
 | 0: Record decisions and protect work | Done. Kaggle limits rest on an unverified estimate (A5) |
-| 1: Pinned, runnable repository | Repository work done and verified on CPU. **Pending:** setup and 2-GPU check on Kaggle |
-| 2–10 | Not started |
+| 1: Pinned, runnable repository | Done (2026-11-29). Verified on CPU locally and on Kaggle with 2 × T4 |
+| 2–10 | Not started; Step 2 awaits approval |
 
 ## Working rules
 
@@ -19,6 +19,7 @@
 - Never overwrite existing work without approval.
 - After each completed and verified task: review the diff, run relevant tests and commit. Push after each major step, and report hashes and push status.
 - Work on branch `docs/m1-step0`. Do not merge into `main` until approved.
+- Develop, set up, test, debug and run Git on the local Windows PC (CPU only). Use GitHub to synchronize. Use Kaggle (GPU T4 x2) only to install dependencies and run on GPUs; local GPU testing is not required.
 - Commit format: `type(scope): short summary`, then bullet points for major changes. Add `Co-Authored-By` only when an AI co-authored the change. Do not commit incomplete, unverified or unrelated changes.
 
 ## Sources of truth
@@ -159,7 +160,7 @@ Direct dependencies are in [requirements.in](requirements.in); exact versions ar
 
 - **Do not upgrade Playground casually.** Release 1.0.0 and later depend on PyTorch and Warp, and the inspected 1.1.0 wheel has no JAX G1 joystick task. This is why `G1JoystickFlatTerrain` was absent from the main branch (U1). **[Upstream]**
 - Other packages are resolved as of 2026-03-23, to stay contemporary with Playground 0.2.0.
-- Kaggle's current image definition uses Python 3.13 ([Dockerfile](https://github.com/Kaggle/docker-python/blob/main/Dockerfile.tmpl)) **[Upstream]**; confirm in the notebook.
+- Kaggle ran Python 3.13.16 on 2026-11-29. Its image can change, so `setup_kaggle.sh` prints the version on every run.
 
 | Check | Result (2026-11-29) |
 |---|---|
@@ -169,7 +170,9 @@ Direct dependencies are in [requirements.in](requirements.in); exact versions ar
 | Versions match lock, jitted MJX step, G1 task registered | Pass on Windows and Linux (CPU) |
 | 13 tests | Pass on Windows and Linux (CPU) |
 | Setup script order and failure handling, with stand-in commands | Pass |
-| Full install on Kaggle, CUDA libraries, 2 GPUs visible | **Pending** |
+| `setup_kaggle.sh` on Kaggle: full install with CUDA libraries, Python 3.13.16, driver 580.178.04 | Pass: 102 packages, 0 mismatched |
+| Kaggle GPUs seen by `nvidia-smi` and JAX | Pass: 2 × Tesla T4 (15360 MiB each) |
+| Kaggle MJX step, G1 task registered, tests | Pass: 13 tests |
 | Brax PPO training with these versions | **Pending** (Step 5). Only the import was checked |
 
 ---
@@ -295,8 +298,8 @@ New file names follow PLAN-1. Playground and Brax API names are **[Unverified]**
 - [x] Freeze versions in `requirements-lock.txt` and use it in `setup_kaggle.sh`.
 - [x] Add [scripts/check_env.py](scripts/check_env.py) to verify versions, MJX, the G1 task and GPUs.
 - [x] Install from the lock file in a fresh environment and run `pytest` (CPU, Windows and Linux).
-- [ ] Run `bash setup_kaggle.sh` on Kaggle with 2 × T4, including the CUDA libraries. **Pending**
-- [ ] Confirm `nvidia-smi` and `jax.devices()` show both GPUs. **Pending**
+- [x] Run `bash setup_kaggle.sh` on Kaggle with 2 × T4, including the CUDA libraries (output in A6).
+- [x] Confirm `nvidia-smi` and `jax.devices()` show both GPUs.
 
 **Done when:** a fresh session installs from the lock file, sees the GPUs and passes the tests.
 
@@ -432,7 +435,7 @@ Proposed thresholds; adjust now, then freeze. Only the 90% success level comes f
 # Part D: M1 definition of done
 
 - [ ] D1–D5 resolved and documents consistent
-- [ ] Pinned, reproducible environment
+- [x] Pinned, reproducible environment
 - [ ] 23-joint G1 on Level 0 with documented observation, action, reward and termination
 - [ ] Backend and benchmark table recorded
 - [ ] Config, training script and restorable checkpoint
